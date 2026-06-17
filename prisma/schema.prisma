@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Conversation {
+  id                    String                    @id @default(cuid())
+  name                  String
+  title                 String?
+  description           String?
+  createdAt             DateTime                  @default(now()) @map("created_at")
+  updatedAt             DateTime                  @updatedAt @map("updated_at")
+  archivedAt            DateTime?                 @map("archived_at")
+  defaultSystemPrompt   String?                   @map("default_system_prompt")
+  defaultLanguage       String?                   @default("English") @map("default_language")
+  nodeCount             Int                       @default(0) @map("node_count")
+  lastNodeId            String?                   @map("last_node_id")
+  lastDailySummaryId    String?                   @map("last_daily_summary_id")
+  nodes                 ConversationNode[]
+  changeEvents          ConversationChangeEvent[]
+  pathSummaries         PathSummary[]
+  dailySummaries        DailySummary[]
+
+  @@map("conversations")
+}
+
+model ConversationNode {
+  id                String                    @id @default(cuid())
+  conversationId    String                    @map("conversation_id")
+  parentId          String?                   @map("parent_id")
+  userMessage       String                    @map("user_message")
+  assistantResponse String                    @map("assistant_response")
+  nodeTitle         String                    @map("node_title")
+  briefNote         String?                   @map("brief_note")
+  createdAt         DateTime                  @default(now()) @map("created_at")
+  updatedAt         DateTime                  @updatedAt @map("updated_at")
+  orderIndex        Int                       @default(0) @map("order_index")
+  isArchived        Boolean                   @default(false) @map("is_archived")
+  conversation      Conversation              @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  parent            ConversationNode?         @relation("NodeChildren", fields: [parentId], references: [id])
+  children          ConversationNode[]        @relation("NodeChildren")
+  changeEvents      ConversationChangeEvent[]
+
+  @@index([conversationId])
+  @@index([parentId])
+  @@map("conversation_nodes")
+}
+
+model ConversationChangeEvent {
+  id             String            @id @default(cuid())
+  conversationId String            @map("conversation_id")
+  nodeId         String?           @map("node_id")
+  eventType      String            @map("event_type")
+  eventPayload   String?           @map("event_payload")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  conversation   Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  node           ConversationNode? @relation(fields: [nodeId], references: [id])
+
+  @@index([conversationId, createdAt])
+  @@index([nodeId])
+  @@map("conversation_change_events")
+}
+
+model PathSummary {
+  id                String       @id @default(cuid())
+  conversationId    String       @map("conversation_id")
+  leafNodeId        String       @map("leaf_node_id")
+  content           String
+  versionNumber     Int          @default(1) @map("version_number")
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+  referencedNodeIds String       @default("[]") @map("referenced_node_ids")
+  isStale           Boolean      @default(false) @map("is_stale")
+  conversation      Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, leafNodeId])
+  @@map("path_summaries")
+}
+
+model DailySummary {
+  id                String                 @id @default(cuid())
+  conversationId    String                 @map("conversation_id")
+  summaryDate       String                 @map("summary_date")
+  content           String
+  createdAt         DateTime               @default(now()) @map("created_at")
+  generatedAt       DateTime               @default(now()) @map("generated_at")
+  timezone          String                 @default("Asia/Hong_Kong")
+  referencedNodeIds String                 @default("[]") @map("referenced_node_ids")
+  changedNodeIds    String                 @default("[]") @map("changed_node_ids")
+  summaryStatus     String                 @default("generated") @map("summary_status")
+  conversation      Conversation           @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  revisions         DailySummaryRevision[]
+
+  @@index([conversationId, summaryDate])
+  @@map("daily_summaries")
+}
+
+model DailySummaryRevision {
+  id             String       @id @default(cuid())
+  dailySummaryId String       @map("daily_summary_id")
+  content        String
+  revisionNumber Int          @map("revision_number")
+  reason         String?
+  createdAt      DateTime     @default(now()) @map("created_at")
+  dailySummary   DailySummary @relation(fields: [dailySummaryId], references: [id], onDelete: Cascade)
+
+  @@map("daily_summary_revisions")
+}
+
+model UserSettings {
+  id                    String   @id @default(cuid())
+  defaultSystemPrompt   String?  @map("default_system_prompt")
+  defaultLanguage       String   @default("English") @map("default_language")
+  defaultModel          String   @default("gpt-4.1-mini") @map("default_model")
+  defaultCommands       String   @default("[]") @map("default_commands")
+  timezone              String   @default("Asia/Hong_Kong")
+  summaryGenerationTime String   @default("05:00") @map("summary_generation_time")
+  openaiApiKey          String?  @map("openai_api_key")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@map("user_settings")
+}
