@@ -1,39 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { listTreeSummaries, rebuildTreeSearchIndex, searchTrees } from "@/lib/search-index";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const q = searchParams.get("q")?.trim();
-  const trees = await prisma.conversation.findMany({
-    where: {
-      archivedAt: null,
-      ...(q
-        ? {
-            OR: [
-              { name: { contains: q } },
-              { description: { contains: q } },
-              { nodes: { some: { OR: [{ nodeTitle: { contains: q } }, { userMessage: { contains: q } }, { assistantResponse: { contains: q } }] } } },
-              { dailySummaries: { some: { content: { contains: q } } } },
-            ],
-          }
-        : {}),
-    },
-    orderBy: { updatedAt: "desc" },
-    include: {
-      nodes: { select: { id: true }, where: { isArchived: false } },
-      dailySummaries: { select: { summaryDate: true, generatedAt: true }, orderBy: { generatedAt: "desc" }, take: 1 },
-    },
-  });
-
-  return NextResponse.json(
-    trees.map((tree) => ({
-      ...tree,
-      nodes: undefined,
-      nodeCount: tree.nodes.length || tree.nodeCount,
-      lastDailySummary: tree.dailySummaries[0] ?? null,
-      dailySummaries: undefined,
-    })),
-  );
+  return NextResponse.json(q ? await searchTrees(q) : await listTreeSummaries());
 }
 
 export async function POST(request: Request) {
@@ -46,6 +18,8 @@ export async function POST(request: Request) {
       defaultLanguage: body.defaultLanguage || "English",
     },
   });
+
+  await rebuildTreeSearchIndex(tree.id);
 
   return NextResponse.json(tree, { status: 201 });
 }

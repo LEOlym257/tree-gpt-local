@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { recordEvent } from "@/lib/events";
+import { rebuildTreeSearchIndex } from "@/lib/search-index";
 
 export async function GET(_: Request, context: { params: Promise<{ nodeId: string }> }) {
   const { nodeId } = await context.params;
@@ -41,6 +42,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ nodeI
       eventPayload: { oldTitle: existing.nodeTitle, newTitle: body.nodeTitle },
     });
   }
+  await rebuildTreeSearchIndex(node.conversationId);
 
   return NextResponse.json(node);
 }
