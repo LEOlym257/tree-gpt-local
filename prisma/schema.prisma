@@ -17,15 +17,42 @@ model Conversation {
   archivedAt            DateTime?                 @map("archived_at")
   defaultSystemPrompt   String?                   @map("default_system_prompt")
   defaultLanguage       String?                   @default("English") @map("default_language")
+  defaultProviderConfigId String?                  @map("default_provider_config_id")
+  defaultModelName       String?                   @map("default_model_name")
   nodeCount             Int                       @default(0) @map("node_count")
   lastNodeId            String?                   @map("last_node_id")
   lastDailySummaryId    String?                   @map("last_daily_summary_id")
+  defaultProviderConfig LLMProviderConfig?         @relation(fields: [defaultProviderConfigId], references: [id])
   nodes                 ConversationNode[]
   changeEvents          ConversationChangeEvent[]
   pathSummaries         PathSummary[]
   dailySummaries        DailySummary[]
+  searchIndex           TreeSearchIndex?
 
+  @@index([defaultProviderConfigId])
   @@map("conversations")
+}
+
+model LLMProviderConfig {
+  id                         String         @id @default(cuid())
+  providerType               String         @default("openai_official") @map("provider_type")
+  displayName                String         @map("display_name")
+  apiKeyEncryptedOrLocal     String?        @map("api_key_encrypted_or_local")
+  baseUrl                    String?        @map("base_url")
+  modelName                  String         @default("gpt-4.1-mini") @map("model_name")
+  defaultTemperature         Float?         @default(0.7) @map("default_temperature")
+  supportsStreaming          Boolean        @default(false) @map("supports_streaming")
+  extraHeadersJson           String         @default("{}") @map("extra_headers_json")
+  isDefault                  Boolean        @default(false) @map("is_default")
+  createdAt                  DateTime       @default(now()) @map("created_at")
+  updatedAt                  DateTime       @updatedAt @map("updated_at")
+  lastTestedAt               DateTime?      @map("last_tested_at")
+  lastStatus                 String         @default("not_configured") @map("last_status")
+  lastErrorMessage           String?        @map("last_error_message")
+  conversations              Conversation[]
+
+  @@index([isDefault])
+  @@map("llm_provider_configs")
 }
 
 model ConversationNode {
@@ -36,6 +63,8 @@ model ConversationNode {
   assistantResponse String                    @map("assistant_response")
   nodeTitle         String                    @map("node_title")
   briefNote         String?                   @map("brief_note")
+  extractedTermsJson String                    @default("[]") @map("extracted_terms_json")
+  summaryTermsJson   String                    @default("[]") @map("summary_terms_json")
   createdAt         DateTime                  @default(now()) @map("created_at")
   updatedAt         DateTime                  @updatedAt @map("updated_at")
   orderIndex        Int                       @default(0) @map("order_index")
@@ -48,6 +77,20 @@ model ConversationNode {
   @@index([conversationId])
   @@index([parentId])
   @@map("conversation_nodes")
+}
+
+model TreeSearchIndex {
+  id                    String       @id @default(cuid())
+  conversationId        String       @unique @map("conversation_id")
+  treeNameTermsJson     String       @default("[]") @map("tree_name_terms_json")
+  nodeTitleTermsJson    String       @default("[]") @map("node_title_terms_json")
+  nodeConceptTermsJson  String       @default("[]") @map("node_concept_terms_json")
+  dailySummaryTermsJson String       @default("[]") @map("daily_summary_terms_json")
+  pathSummaryTermsJson  String       @default("[]") @map("path_summary_terms_json")
+  updatedAt             DateTime     @updatedAt @map("updated_at")
+  conversation          Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@map("tree_search_indexes")
 }
 
 model ConversationChangeEvent {

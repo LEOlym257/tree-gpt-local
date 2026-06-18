@@ -15,7 +15,7 @@ export async function GET(_: Request, context: { params: Promise<{ treeId: strin
   const summaries = await prisma.dailySummary.findMany({
     where: { conversationId: treeId },
     orderBy: { summaryDate: "desc" },
-    include: { revisions: true },
+    include: { revisions: { orderBy: { revisionNumber: "desc" } } },
   });
   return NextResponse.json(
     summaries.map((summary) => ({
