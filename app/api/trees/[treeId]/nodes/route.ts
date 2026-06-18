@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { recordEvent } from "@/lib/events";
 import { getUserSettings } from "@/lib/settings";
-import { generateAssistantResponse, generateNodeTitle, generatePathSummary } from "@/lib/openai";
+import { generateAssistantResponse, generateNodeTitle, generatePathSummary } from "@/lib/llm";
 import { getPathToNode, pathToMessages } from "@/lib/tree";
 
 export async function GET(_: Request, context: { params: Promise<{ treeId: string }> }) {
@@ -33,7 +33,7 @@ export async function POST(request: Request, context: { params: Promise<{ treeId
     : null;
 
   if (parentId && (!pathSummary || pathSummary.isStale)) {
-    const content = await generatePathSummary(settings, path);
+    const content = await generatePathSummary({ settings, conversation, path });
     pathSummary = await prisma.pathSummary.upsert({
       where: { conversationId_leafNodeId: { conversationId: treeId, leafNodeId: parentId } },
       update: { content, isStale: false, referencedNodeIds: JSON.stringify(path.map((node) => node.id)) },
@@ -48,12 +48,13 @@ export async function POST(request: Request, context: { params: Promise<{ treeId
     "You are a helpful assistant. Keep context precise and answer clearly.";
   const assistantResponse = await generateAssistantResponse({
     settings,
+    conversation,
     systemPrompt,
     pathSummary: pathSummary?.content,
     recentMessages: pathToMessages(path),
     userMessage,
   });
-  const nodeTitle = await generateNodeTitle(settings, userMessage, assistantResponse);
+  const nodeTitle = await generateNodeTitle({ settings, conversation, userMessage, assistantResponse });
   const siblingCount = await prisma.conversationNode.count({ where: { conversationId: treeId, parentId } });
 
   const node = await prisma.conversationNode.create({
@@ -79,7 +80,7 @@ export async function POST(request: Request, context: { params: Promise<{ treeId
   }
 
   const newPath = parentId ? [...path, node] : [node];
-  const newSummaryContent = await generatePathSummary(settings, newPath);
+  const newSummaryContent = await generatePathSummary({ settings, conversation, path: newPath });
   await prisma.pathSummary.upsert({
     where: { conversationId_leafNodeId: { conversationId: treeId, leafNodeId: node.id } },
     update: { content: newSummaryContent, isStale: false, referencedNodeIds: JSON.stringify(newPath.map((item) => item.id)) },

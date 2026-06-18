@@ -8,8 +8,12 @@ export type TreeSummary = {
   archivedAt?: string | null;
   defaultSystemPrompt?: string | null;
   defaultLanguage?: string | null;
+  defaultProviderConfigId?: string | null;
+  defaultModelName?: string | null;
+  defaultProviderConfig?: ProviderConfigDto | null;
   nodeCount: number;
   lastNodeId?: string | null;
+  latestNodeTitle?: string | null;
   lastDailySummaryId?: string | null;
   lastDailySummary?: { summaryDate: string; generatedAt: string } | null;
 };
@@ -46,4 +50,22 @@ export type SettingsDto = {
   timezone: string;
   summaryGenerationTime: string;
   openaiApiKey?: string | null;
+};
+
+export type ProviderConfigDto = {
+  id: string;
+  providerType: "openai_official" | "openai_compatible" | "custom_endpoint";
+  displayName: string;
+  apiKeyEncryptedOrLocal?: string | null;
+  baseUrl?: string | null;
+  modelName: string;
+  defaultTemperature?: number | null;
+  supportsStreaming: boolean;
+  extraHeadersJson: string;
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastTestedAt?: string | null;
+  lastStatus: string;
+  lastErrorMessage?: string | null;
 };

@@ -5,7 +5,7 @@ import { Background, Controls, Edge, Handle, MarkerType, Node, Position, ReactFl
 import { ArrowLeft, Download, FileClock, Loader2, MessageSquarePlus, RefreshCcw, Save, Search } from "lucide-react";
 import Link from "next/link";
 import { FormEvent, memo, useCallback, useEffect, useMemo, useState } from "react";
-import type { ConversationNodeDto, DailySummaryDto, TreeSummary } from "@/types/app";
+import type { ConversationNodeDto, DailySummaryDto, ProviderConfigDto, TreeSummary } from "@/types/app";
 
 type Tab = "detail" | "chat" | "diary" | "settings";
 
@@ -82,6 +82,7 @@ const nodeTypes = { treeNode: TreeFlowNode };
 
 export default function TreeWorkspace({ treeId }: { treeId: string }) {
   const [tree, setTree] = useState<(TreeSummary & { nodes: ConversationNodeDto[]; dailySummaries: DailySummaryDto[] }) | null>(null);
+  const [providers, setProviders] = useState<ProviderConfigDto[]>([]);
   const [nodes, setNodes] = useState<ConversationNodeDto[]>([]);
   const [summaries, setSummaries] = useState<DailySummaryDto[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -91,7 +92,7 @@ export default function TreeWorkspace({ treeId }: { treeId: string }) {
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState("");
   const [summaryDate, setSummaryDate] = useState(new Date().toISOString().slice(0, 10));
-  const [treeForm, setTreeForm] = useState({ name: "", description: "", defaultSystemPrompt: "" });
+  const [treeForm, setTreeForm] = useState({ name: "", description: "", defaultSystemPrompt: "", defaultProviderConfigId: "", defaultModelName: "" });
 
   const selectedNode = nodes.find((node) => node.id === selectedId) ?? null;
   const selectedChildren = selectedId ? nodes.filter((node) => node.parentId === selectedId) : [];
@@ -108,8 +109,9 @@ export default function TreeWorkspace({ treeId }: { treeId: string }) {
   const { flowNodes, edges } = useMemo(() => layoutNodes(filteredNodes), [filteredNodes]);
 
   async function load() {
-    const response = await fetch(`/api/trees/${treeId}`);
+    const [response, providerResponse] = await Promise.all([fetch(`/api/trees/${treeId}`), fetch("/api/provider-configs")]);
     const data = await response.json();
+    setProviders(await providerResponse.json());
     setTree(data);
     setNodes(data.nodes || []);
     setSummaries(data.dailySummaries || []);
@@ -117,6 +119,8 @@ export default function TreeWorkspace({ treeId }: { treeId: string }) {
       name: data.name || "",
       description: data.description || "",
       defaultSystemPrompt: data.defaultSystemPrompt || "",
+      defaultProviderConfigId: data.defaultProviderConfigId || "",
+      defaultModelName: data.defaultModelName || "",
     });
     if (!selectedId && data.nodes?.length) {
       const lastNode = data.nodes.find((node: ConversationNodeDto) => node.id === data.lastNodeId) || data.nodes[data.nodes.length - 1];
@@ -403,6 +407,21 @@ export default function TreeWorkspace({ treeId }: { treeId: string }) {
               <label>
                 <span className="label">Tree system prompt</span>
                 <textarea className="textarea" value={treeForm.defaultSystemPrompt} onChange={(event) => setTreeForm({ ...treeForm, defaultSystemPrompt: event.target.value })} />
+              </label>
+              <label>
+                <span className="label">Tree Provider</span>
+                <select className="select" value={treeForm.defaultProviderConfigId} onChange={(event) => setTreeForm({ ...treeForm, defaultProviderConfigId: event.target.value })}>
+                  <option value="">Use global default provider</option>
+                  {providers.map((provider) => (
+                    <option key={provider.id} value={provider.id}>
+                      {provider.displayName} · {provider.modelName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span className="label">Model override</span>
+                <input className="input" value={treeForm.defaultModelName} onChange={(event) => setTreeForm({ ...treeForm, defaultModelName: event.target.value })} placeholder="Use provider model" />
               </label>
               <button className="primary-button">
                 <Save size={16} />

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { serializeProviderConfig } from "@/lib/llm";
 
 function parseList(value: string | null | undefined) {
   if (!value) return [];
@@ -15,6 +16,7 @@ export async function GET(_: Request, context: { params: Promise<{ treeId: strin
   const tree = await prisma.conversation.findUnique({
     where: { id: treeId },
     include: {
+      defaultProviderConfig: true,
       nodes: { where: { isArchived: false }, orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }] },
       dailySummaries: { orderBy: { summaryDate: "desc" } },
     },
@@ -23,6 +25,7 @@ export async function GET(_: Request, context: { params: Promise<{ treeId: strin
   if (!tree) return NextResponse.json({ error: "Tree not found" }, { status: 404 });
   return NextResponse.json({
     ...tree,
+    defaultProviderConfig: tree.defaultProviderConfig ? serializeProviderConfig(tree.defaultProviderConfig) : null,
     dailySummaries: tree.dailySummaries.map((summary) => ({
       ...summary,
       referencedNodeIds: parseList(summary.referencedNodeIds),
@@ -41,6 +44,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ treeI
       description: body.description,
       defaultSystemPrompt: body.defaultSystemPrompt,
       defaultLanguage: body.defaultLanguage,
+      defaultProviderConfigId: body.defaultProviderConfigId === undefined ? undefined : body.defaultProviderConfigId || null,
+      defaultModelName: body.defaultModelName === undefined ? undefined : body.defaultModelName || null,
     },
   });
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { serializeProviderConfig } from "@/lib/llm";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -11,16 +12,17 @@ export async function GET(request: Request) {
         ? {
             OR: [
               { name: { contains: q } },
+              { title: { contains: q } },
               { description: { contains: q } },
-              { nodes: { some: { OR: [{ nodeTitle: { contains: q } }, { userMessage: { contains: q } }, { assistantResponse: { contains: q } }] } } },
-              { dailySummaries: { some: { content: { contains: q } } } },
+              { nodes: { some: { nodeTitle: { contains: q } } } },
             ],
           }
         : {}),
     },
     orderBy: { updatedAt: "desc" },
     include: {
-      nodes: { select: { id: true }, where: { isArchived: false } },
+      defaultProviderConfig: true,
+      nodes: { select: { id: true, nodeTitle: true, createdAt: true }, where: { isArchived: false }, orderBy: { createdAt: "desc" } },
       dailySummaries: { select: { summaryDate: true, generatedAt: true }, orderBy: { generatedAt: "desc" }, take: 1 },
     },
   });
@@ -29,7 +31,9 @@ export async function GET(request: Request) {
     trees.map((tree) => ({
       ...tree,
       nodes: undefined,
+      defaultProviderConfig: tree.defaultProviderConfig ? serializeProviderConfig(tree.defaultProviderConfig) : null,
       nodeCount: tree.nodes.length || tree.nodeCount,
+      latestNodeTitle: tree.nodes[0]?.nodeTitle ?? null,
       lastDailySummary: tree.dailySummaries[0] ?? null,
       dailySummaries: undefined,
     })),
